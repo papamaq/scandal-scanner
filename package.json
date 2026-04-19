@@ -1,0 +1,26 @@
+{
+  "name": "scandal-scanner",
+  "version": "2.0.0",
+  "description": "AI-powered secret, nmap, and dangerous-file detector — 3 agents + webapp",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "watchdog": "node security-agent/watchdog.js",
+    "prepublishOnly": "node security-agent/pre-publish.js"
+  },
+  "dependencies": {
+    "dotenv": "^17.4.2",
+    "express": "^4.18.2"
+  },
+  "devDependencies": {
+    "chokidar": "^3.5.3"
+  },
+  "keywords": [
+    "security",
+    "secrets",
+    "nmap",
+    "scanner",
+    "devops"
+  ],
+  "license": "MIT"
+}

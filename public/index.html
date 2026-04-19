@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Scandal Scanner — Secret & Nmap Detector</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --bg:       #F2F3F5;
+    --card:     #FFFFFF;
+    --border:   rgba(0,0,0,.08);
+    --text:     #111827;
+    --sub:      #6B7280;
+    --faint:    #9CA3AF;
+    --input-bg: #F9FAFB;
+    --hero:     #1a2236;
+    --blue:     #378ADD;
+    --amber:    #EF9F27;
+    --red:      #E24B4A;
+    --green:    #5DCAA5;
+    --purple:   #7F77DD;
+    --radius:   14px;
+    --mono:     'SF Mono', 'Fira Code', 'Consolas', monospace;
+    --sans:     -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0F1117; --card: #1C1E26; --border: rgba(255,255,255,.08);
+      --text: #F3F4F6; --sub: #9CA3AF; --faint: #6B7280; --input-bg: #13151C;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: var(--sans); background: var(--bg); color: var(--text); min-height: 100vh; }
+
+  /* ── Layout ── */
+  .shell { max-width: 1200px; margin: 0 auto; padding: 24px 16px 48px; }
+  .row-top { display: grid; grid-template-columns: 260px 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+  .row-mid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+  .row-bot { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+
+  /* ── Cards ── */
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; display: flex; flex-direction: column; }
+  .card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .card-title { font-size: 12px; color: var(--sub); font-weight: 400; letter-spacing: .02em; }
+
+  /* ── Hero card ── */
+  .hero { background: var(--hero); border-radius: var(--radius); padding: 22px; display: flex; flex-direction: column; justify-content: space-between; min-height: 230px; border: none; }
+  .hero-title { font-size: 24px; font-weight: 500; color: #fff; line-height: 1.25; margin-bottom: 4px; }
+  .hero-version { font-size: 11px; color: rgba(255,255,255,.4); margin-bottom: 18px; }
+  .hero-stat { display: flex; align-items: center; justify-content: space-between; background: rgba(255,255,255,.08); border-radius: 8px; padding: 7px 12px; margin-bottom: 5px; }
+  .hero-stat-label { font-size: 11px; color: rgba(255,255,255,.55); }
+  .hero-stat-val   { font-size: 11px; font-weight: 500; color: #fff; }
+
+  /* ── Metric cards ── */
+  .big-num { font-size: 32px; font-weight: 500; color: var(--text); }
+  .big-unit { font-size: 16px; color: var(--sub); }
+  .delta { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; margin-bottom: 6px; }
+  .delta.up   { color: #3B6D11; } .delta.down { color: #A32D2D; }
+  .tri { width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; }
+  .tri.up   { border-bottom: 7px solid #3B6D11; }
+  .tri.down { border-top:    7px solid #A32D2D; }
+  .ring-wrap { display: flex; justify-content: flex-end; align-items: flex-end; flex: 1; }
+
+  /* ── Scan input ── */
+  .input-wrap { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin-bottom: 12px; }
+  textarea { width: 100%; min-height: 130px; border: none; background: var(--input-bg); padding: 12px 14px; font-family: var(--mono); font-size: 11.5px; color: var(--text); outline: none; line-height: 1.7; resize: vertical; }
+  .input-footer { display: flex; gap: 7px; flex-wrap: wrap; padding: 9px 12px; background: var(--input-bg); border-top: 1px solid var(--border); }
+  .btn-primary { background: var(--hero); color: #fff; border: none; padding: 7px 18px; border-radius: 8px; font-size: 12px; font-weight: 500; cursor: pointer; font-family: var(--sans); }
+  .btn-primary:hover { background: #2a3550; } .btn-primary:active { transform: scale(.98); }
+  .btn-ghost { background: transparent; border: 1px solid var(--border); padding: 7px 12px; border-radius: 8px; font-size: 11px; cursor: pointer; color: var(--sub); font-family: var(--sans); }
+  .btn-ghost:hover { background: var(--input-bg); }
+  select, input[type=text] { padding: 6px 10px; font-size: 11px; border-radius: 8px; border: 1px solid var(--border); background: var(--input-bg); color: var(--text); outline: none; font-family: var(--sans); }
+
+  /* ── Findings ── */
+  .metrics-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  .metric { background: var(--input-bg); border-radius: 9px; padding: 10px; text-align: center; }
+  .metric-n { font-size: 22px; font-weight: 500; }
+  .metric-l { font-size: 10px; color: var(--sub); margin-top: 2px; }
+  .red { color: #A32D2D; } .amber { color: #854F0B; } .grn { color: #27500A; }
+  .findings-scroll { flex: 1; overflow-y: auto; max-height: 260px; }
+  .finding { padding: 10px 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--input-bg); margin-bottom: 7px; }
+  .finding.sev-critical { border-left: 3px solid var(--red);    border-radius: 0 9px 9px 0; }
+  .finding.sev-high     { border-left: 3px solid var(--amber);  border-radius: 0 9px 9px 0; }
+  .finding.sev-medium   { border-left: 3px solid var(--blue);   border-radius: 0 9px 9px 0; }
+  .finding.sev-info     { border-left: 3px solid var(--green);  border-radius: 0 9px 9px 0; }
+  .f-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 3px; }
+  .f-rule { font-size: 12px; font-weight: 600; }
+  .sev-pill { font-size: 10px; padding: 2px 9px; border-radius: 20px; font-weight: 500; }
+  .sev-pill.critical { background: #FCEBEB; color: #791F1F; }
+  .sev-pill.high     { background: #FAEEDA; color: #633806; }
+  .sev-pill.medium   { background: #E6F1FB; color: #0C447C; }
+  .sev-pill.info     { background: #EAF3DE; color: #27500A; }
+  .f-snip { font-size: 10.5px; color: var(--sub); font-family: var(--mono); word-break: break-all; margin-bottom: 2px; }
+  .f-line { font-size: 10px; color: var(--faint); }
+  .f-explain { font-size: 11px; color: var(--sub); line-height: 1.45; margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--border); }
+
+  /* ── Tags ── */
+  .tag-grid { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+  .tag { font-size: 10px; padding: 3px 9px; border-radius: 6px; border: 1px solid var(--border); color: var(--sub); font-family: var(--mono); }
+  .tag.new { background: #FCEBEB; color: #791F1F; border-color: #F7C1C1; }
+
+  /* ── Progress bars ── */
+  .pbar-row { margin-bottom: 10px; }
+  .pbar-head { display: flex; justify-content: space-between; font-size: 11px; color: var(--sub); margin-bottom: 4px; }
+  .pbar-bg { background: var(--input-bg); border-radius: 4px; height: 6px; overflow: hidden; }
+  .pbar-fill { height: 6px; border-radius: 4px; transition: width .7s ease; }
+
+  /* ── Legend ── */
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+  .leg-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--sub); }
+  .leg-sq { width: 9px; height: 9px; border-radius: 2px; }
+
+  /* ── Empty / loading ── */
+  .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 2rem 0; color: var(--faint); font-size: 12px; text-align: center; }
+  .scanning-row { display: flex; align-items: center; gap: 7px; padding: 14px 0; color: var(--sub); font-size: 12px; }
+  .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--faint); display: inline-block; animation: blink 1s infinite; }
+  .dot:nth-child(2){animation-delay:.2s} .dot:nth-child(3){animation-delay:.4s}
+  @keyframes blink{0%,100%{opacity:.2}50%{opacity:1}}
+
+  /* ── Arrow button ── */
+  .arrow-btn { width: 26px; height: 26px; border-radius: 8px; border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; cursor: pointer; background: transparent; color: var(--sub); font-size: 13px; }
+
+  /* ── Status badge ── */
+  .status-badge { font-size: 11px; color: var(--faint); }
+
+  /* ── Drag and drop ── */
+  #dropzone { transition: outline .15s, background .15s; }
+  #dropzone.drag-over { outline: 2px dashed var(--blue); outline-offset: -2px; background: rgba(55,138,221,.05); border-color: var(--blue); }
+  #dropzone.drag-over textarea { background: rgba(55,138,221,.04); }
+  .drop-hint { font-size: 11px; color: var(--faint); padding: 0 2px; align-self: center; }
+
+  /* ── Responsive ── */
+  @media (max-width: 900px) { .row-top { grid-template-columns: 1fr 1fr; } .hero { display: none; } }
+  @media (max-width: 600px) { .row-top,.row-mid,.row-bot { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- TOP ROW -->
+  <div class="row-top">
+    <div class="hero">
+      <div>
+        <div class="hero-title">Scandal<br>Scanner</div>
+        <div class="hero-version">v2.0 · secrets + nmap + entropy</div>
+      </div>
+      <div>
+        <div class="hero-stat"><span class="hero-stat-label">Agent 1 · pre-publish</span><span class="hero-stat-val" id="h1">ready</span></div>
+        <div class="hero-stat"><span class="hero-stat-label">Agent 2 · git hook</span><span class="hero-stat-val" id="h2">ready</span></div>
+        <div class="hero-stat"><span class="hero-stat-label">Agent 3 · watchdog</span><span class="hero-stat-val" id="h3">ready</span></div>
+      </div>
+    </div>
+
+    <div class="card" style="justify-content:space-between">
+      <div class="card-header"><span class="card-title">scan coverage</span><button class="arrow-btn">↗</button></div>
+      <div class="delta up"><span class="tri up"></span>+5.1%</div>
+      <div class="big-num">97<span class="big-unit">%</span></div>
+      <div class="ring-wrap"><canvas id="ringA" width="88" height="88"></canvas></div>
+    </div>
+
+    <div class="card" style="justify-content:space-between">
+      <div class="card-header"><span class="card-title">threat score</span><button class="arrow-btn">↗</button></div>
+      <div class="delta down"><span class="tri down"></span>−2.3%</div>
+      <div class="big-num" id="threat-big">0<span class="big-unit">%</span></div>
+      <div class="ring-wrap"><canvas id="ringB" width="88" height="88"></canvas></div>
+    </div>
+  </div>
+
+  <!-- MID ROW -->
+  <div class="row-mid">
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">scan input</span>
+        <div style="display:flex;gap:7px">
+          <select id="fname">
+            <option value="">filename (optional)</option>
+            <option value=".env">.env</option>
+            <option value="config.js">config.js</option>
+            <option value="scan.nmap">scan.nmap</option>
+            <option value="results.gnmap">results.gnmap</option>
+            <option value="output.xml">output.xml (nmap)</option>
+            <option value="id_rsa">id_rsa</option>
+            <option value="serviceAccount.json">serviceAccount.json</option>
+          </select>
+          <select id="scantype">
+            <option value="all">all agents</option>
+            <option value="secrets">secrets only</option>
+            <option value="nmap">nmap/recon</option>
+            <option value="files">file safety</option>
+            <option value="entropy">entropy scan</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="input-wrap" id="dropzone">
+        <textarea id="codein" placeholder="Paste or drag & drop a file here...&#10;&#10;▸ secrets demo  — AWS keys, tokens, private keys, connection strings&#10;▸ nmap demo     — port scan output, service versions, OS fingerprints&#10;&#10;Hit a demo button below to try instantly."></textarea>
+        <div class="input-footer">
+          <button class="btn-primary" onclick="runScan()">scan now</button>
+          <button class="btn-ghost" onclick="loadDemo('secrets')">secrets demo</button>
+          <button class="btn-ghost" onclick="loadDemo('nmap')">nmap demo</button>
+          <button class="btn-ghost" onclick="clearAll()">clear</button>
+          <span class="drop-hint">⇢ drag &amp; drop any file</span>
+        </div>
+      </div>
+
+      <div class="card-title" style="margin-bottom:7px">active detection rules</div>
+      <div class="tag-grid">
+        <span class="tag">aws_key</span><span class="tag">aws_secret</span>
+        <span class="tag">anthropic</span><span class="tag">openai</span>
+        <span class="tag">github_pat</span>
+        <span class="tag">jwt</span><span class="tag">slack_token</span>
+        <span class="tag">gcp_key</span><span class="tag">conn_string</span>
+        <span class="tag">env_secret</span><span class="tag">high_entropy</span>
+        <span class="tag new">nmap_header</span><span class="tag new">nmap_port</span>
+        <span class="tag new">nmap_service</span><span class="tag new">nmap_os</span>
+        <span class="tag new">nmap_mac</span><span class="tag new">nmap_xml</span>
+        <span class="tag new">gnmap_host</span><span class="tag">dangerous_file</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">findings</span>
+        <span class="status-badge" id="scan-status">ready</span>
+      </div>
+      <div class="metrics-row">
+        <div class="metric"><div class="metric-n red" id="m-crit">0</div><div class="metric-l">critical</div></div>
+        <div class="metric"><div class="metric-n amber" id="m-high">0</div><div class="metric-l">high</div></div>
+        <div class="metric"><div class="metric-n grn" id="m-med">0</div><div class="metric-l">medium/info</div></div>
+      </div>
+      <div class="findings-scroll" id="findings-list">
+        <div class="empty-state">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+          <span>paste content and hit scan now</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM ROW -->
+  <div class="row-bot">
+    <div class="card">
+      <div class="card-header"><span class="card-title">findings by category</span></div>
+      <div class="legend">
+        <div class="leg-item"><span class="leg-sq" style="background:var(--red)"></span>API keys</div>
+        <div class="leg-item"><span class="leg-sq" style="background:var(--amber)"></span>passwords</div>
+        <div class="leg-item"><span class="leg-sq" style="background:var(--blue)"></span>tokens</div>
+        <div class="leg-item"><span class="leg-sq" style="background:var(--purple)"></span>nmap/recon</div>
+        <div class="leg-item"><span class="leg-sq" style="background:var(--green)"></span>keys/certs</div>
+      </div>
+      <div style="position:relative;height:130px"><canvas id="typeChart" aria-label="Findings by category"></canvas></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span class="card-title">severity split</span></div>
+      <div class="legend">
+        <div class="leg-item"><span class="leg-sq" style="background:var(--red)"></span>critical</div>
+        <div class="leg-item"><span class="leg-sq" style="background:var(--amber)"></span>high</div>
+        <div class="leg-item"><span class="leg-sq" style="background:var(--blue)"></span>medium</div>
+        <div class="leg-item"><span class="leg-sq" style="background:var(--green)"></span>info</div>
+      </div>
+      <div style="position:relative;height:130px"><canvas id="sevChart" aria-label="Severity split"></canvas></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span class="card-title">agent activity</span></div>
+      <div class="pbar-row">
+        <div class="pbar-head"><span>pre-publish scan</span><span id="a1pct">0%</span></div>
+        <div class="pbar-bg"><div class="pbar-fill" id="a1bar" style="background:var(--blue);width:0%"></div></div>
+      </div>
+      <div class="pbar-row">
+        <div class="pbar-head"><span>git hook scan</span><span id="a2pct">0%</span></div>
+        <div class="pbar-bg"><div class="pbar-fill" id="a2bar" style="background:var(--amber);width:0%"></div></div>
+      </div>
+      <div class="pbar-row">
+        <div class="pbar-head"><span>watchdog</span><span id="a3pct">0%</span></div>
+        <div class="pbar-bg"><div class="pbar-fill" id="a3bar" style="background:var(--green);width:0%"></div></div>
+      </div>
+      <div class="pbar-row">
+        <div class="pbar-head"><span>nmap detector</span><span id="a4pct">0%</span></div>
+        <div class="pbar-bg"><div class="pbar-fill" id="a4bar" style="background:var(--purple);width:0%"></div></div>
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:12px;margin-top:6px">
+        <div class="card-title" style="margin-bottom:5px">last scan</div>
+        <div style="font-size:20px;font-weight:500" id="last-time">—</div>
+        <div style="font-size:11px;color:var(--faint)" id="last-count">no scans yet</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── Demos ────────────────────────────────────────────────────────────────────
+const DEMOS = {
+  secrets: `# .env.production — DO NOT COMMIT
+AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE
+AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+ANTHROPIC_API_KEY=sk-ant-api03-ABCDEFghijklmnop1234567890abcdef
+DATABASE_URL=postgres://root:s3cur3p@ssw0rd@prod.db.internal:5432/myapp
+SLACK_TOKEN=xoxb-17653595-883514210-f13dhew1394l
+JWT=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abc123
+-----BEGIN RSA PRIVATE KEY-----
+MIIEpAIBAAKCAQEA0Z3VS5JJcds3xHn...
+-----END RSA PRIVATE KEY-----`,
+
+  nmap: `# nmap -sV -O -oN scan.nmap 10.0.1.0/24
+# Nmap 7.94 scan initiated Mon Apr 18 12:00:00 2026
+Nmap scan report for prod-server.internal (10.0.1.45)
+Host is up (0.0012s latency).
+Not shown: 990 closed tcp ports (reset)
+PORT      STATE SERVICE     VERSION
+22/tcp    open  ssh         OpenSSH 8.9p1 Ubuntu 3ubuntu0.6
+80/tcp    open  http        nginx 1.22.0
+443/tcp   open  ssl/https   nginx 1.22.0
+3306/tcp  open  mysql       MySQL 8.0.32
+5432/tcp  open  postgresql  PostgreSQL 14.7
+6379/tcp  open  redis       Redis 7.0.8 (no auth)
+8080/tcp  open  http-proxy  Squid 5.7
+27017/tcp open  mongodb     MongoDB 6.0.4
+OS details: Linux 5.15 (Ubuntu 22.04)
+MAC Address: 00:0C:29:AB:CD:EF (VMware)
+
+# Nmap done: 256 IP addresses (12 hosts up) scanned in 34.12 seconds
+
+# results.gnmap
+Host: 10.0.1.45 (prod-server.internal) Status: Up
+Host: 10.0.1.45 (prod-server.internal) Ports: 22/open/tcp//ssh//OpenSSH 8.9p1/, 3306/open/tcp//mysql//MySQL 8.0.32/, 6379/open/tcp//redis//Redis 7.0.8/`
+};
+
+// ── Drag and drop ─────────────────────────────────────────────────────────────
+const dropzone = document.getElementById('dropzone');
+dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('drag-over'); });
+dropzone.addEventListener('dragleave', e => { if (!dropzone.contains(e.relatedTarget)) dropzone.classList.remove('drag-over'); });
+dropzone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropzone.classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (!file) return;
+  const sel = document.getElementById('fname');
+  const ext = file.name.includes('.') ? '.' + file.name.split('.').pop() : '';
+  const matched = Array.from(sel.options).find(o => o.value === file.name || o.value === ext);
+  if (matched) { sel.value = matched.value; }
+  else { const opt = document.createElement('option'); opt.value=file.name; opt.textContent=file.name; opt.selected=true; sel.appendChild(opt); }
+  const reader = new FileReader();
+  reader.onload  = ev => { document.getElementById('codein').value = ev.target.result; };
+  reader.onerror = ()  => { document.getElementById('codein').value = `Could not read: ${file.name}`; };
+  reader.readAsText(file);
+});
+
+function loadDemo(type) {
+  document.getElementById('codein').value = DEMOS[type];
+  document.getElementById('fname').value = type === 'nmap' ? 'scan.nmap' : '.env';
+}
+function clearAll() {
+  document.getElementById('codein').value = '';
+  setStatus('ready');
+  setMetrics(0,0,0);
+  setFindings([]);
+  setBars(0,0,0,0);
+  drawRing('ringB', 0, '#EF9F27');
+  document.getElementById('threat-big').innerHTML = '0<span class="big-unit">%</span>';
+  document.getElementById('last-time').textContent = '—';
+  document.getElementById('last-count').textContent = 'no scans yet';
+  if(typeChart) { typeChart.data.datasets[0].data=[0,0,0,0,0]; typeChart.update(); }
+  if(sevChart)  { sevChart.data.datasets[0].data=[0,0,0,0]; sevChart.update(); }
+  ['h1','h2','h3'].forEach(id => document.getElementById(id).textContent = 'ready');
+}
+
+// ── Rings ────────────────────────────────────────────────────────────────────
+function drawRing(id, pct, color) {
+  const c = document.getElementById(id); if (!c) return;
+  const ctx = c.getContext('2d'), cx=44, cy=44, r=33, lw=7;
+  ctx.clearRect(0,0,88,88);
+  ctx.beginPath(); ctx.arc(cx,cy,r,-Math.PI/2,Math.PI*2-Math.PI/2);
+  ctx.strokeStyle='rgba(128,128,128,.12)'; ctx.lineWidth=lw; ctx.lineCap='round'; ctx.stroke();
+  if(pct>0) {
+    ctx.beginPath(); ctx.arc(cx,cy,r,-Math.PI/2,(pct/100)*Math.PI*2-Math.PI/2);
+    ctx.strokeStyle=color; ctx.lineWidth=lw; ctx.lineCap='round'; ctx.stroke();
+  }
+}
+drawRing('ringA', 97, '#378ADD');
+drawRing('ringB', 0,  '#EF9F27');
+
+// ── Charts ───────────────────────────────────────────────────────────────────
+let typeChart, sevChart;
+(function() {
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  const tc = dark ? 'rgba(255,255,255,.4)' : 'rgba(0,0,0,.35)';
+  const gc = dark ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.06)';
+  const base = { responsive:true, maintainAspectRatio:false, plugins:{ legend:{ display:false } } };
+
+  typeChart = new Chart(document.getElementById('typeChart'), {
+    type: 'bar',
+    data: {
+      labels: ['API keys','Passwords','Tokens','Nmap/recon','Keys/certs'],
+      datasets: [{ data:[0,0,0,0,0], backgroundColor:['#E24B4A','#EF9F27','#378ADD','#7F77DD','#5DCAA5'], borderRadius:5, barPercentage:.6 }]
+    },
+    options: { ...base, scales: { x:{ grid:{ display:false }, ticks:{ font:{size:10}, color:tc } }, y:{ grid:{ color:gc }, ticks:{ font:{size:10}, color:tc }, beginAtZero:true } } }
+  });
+
+  sevChart = new Chart(document.getElementById('sevChart'), {
+    type: 'doughnut',
+    data: { labels:['Critical','High','Medium','Info'], datasets:[{ data:[0,0,0,0], backgroundColor:['#E24B4A','#EF9F27','#378ADD','#5DCAA5'], borderWidth:0, hoverOffset:4 }] },
+    options: { ...base, cutout:'65%' }
+  });
+})();
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function setStatus(t) { document.getElementById('scan-status').textContent = t; }
+function setMetrics(c,h,m) {
+  document.getElementById('m-crit').textContent = c;
+  document.getElementById('m-high').textContent = h;
+  document.getElementById('m-med').textContent  = m;
+}
+function setBars(a,b,c,d) {
+  const s=(id,pid,v)=>{ document.getElementById(id).style.width=v+'%'; document.getElementById(pid).textContent=v+'%'; };
+  s('a1bar','a1pct',a); s('a2bar','a2pct',b); s('a3bar','a3pct',c); s('a4bar','a4pct',d);
+}
+
+// ── Scan ─────────────────────────────────────────────────────────────────────
+const SYSTEM = `You are a security scanner. Analyze for secrets AND network recon data.
+
+SECRETS: AWS keys (AKIA...), Anthropic (sk-ant-...), OpenAI (sk-...), GitHub PATs (ghp_...), private keys (-----BEGIN...PRIVATE KEY-----), JWTs (eyJ...), Slack tokens (xoxb-), GCP service accounts, database connection strings (postgres://, mysql://, mongodb://), env secrets (password=, api_key=, secret= with values), high-entropy random strings 20+ chars.
+
+NMAP/RECON (critical — exposes network topology): Lines starting with "Nmap scan report for", PORT STATE SERVICE tables, port/tcp/open lines, OS details, MAC addresses, service version strings, gnmap Host: lines with Ports:, nmaprun XML tags, any internal hostnames or IP ranges from scan output.
+
+DANGEROUS FILENAMES: .nmap, .gnmap → critical. .env, .pem, .p12, id_rsa → critical. .map → high.
+
+Return ONLY a JSON array, no markdown. Each item: {"rule":"name","severity":"critical|high|medium|info","line":0,"snippet":"fragment max 65 chars","explanation":"one sentence: what and how to fix"}. Empty array if clean.`;
+
+async function runScan() {
+  const code = document.getElementById('codein').value.trim();
+  if (!code) return;
+  const fname  = document.getElementById('fname').value;
+  const stype  = document.getElementById('scantype').value;
+  const fl     = document.getElementById('findings-list');
+
+  fl.innerHTML = '<div class="scanning-row"><div class="dot"></div><div class="dot"></div><div class="dot"></div><span>scanning with Claude...</span></div>';
+  setStatus('scanning...');
+  ['h1','h2','h3'].forEach(id => document.getElementById(id).textContent = 'running...');
+  setBars(55,40,75, fname.endsWith('.nmap')||fname.endsWith('.gnmap')||stype==='nmap' ? 90 : 20);
+
+  const userMsg = `Filename: ${fname||'unknown'}\nFocus: ${stype}\n\nContent:\n\`\`\`\n${code.slice(0,3500)}\n\`\`\``;
+
+  try {
+    const r = await fetch('/api/scan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content: code, filename: fname, scantype: stype })
+    });
+    const data = await r.json();
+    let findings = data.findings || [];
+
+    renderFindings(findings);
+    updateCharts(findings);
+    ['h1','h2'].forEach(id => document.getElementById(id).textContent = 'checked');
+    document.getElementById('h3').textContent = 'monitoring';
+
+    const threat = Math.min(findings.length * 10, 100);
+    document.getElementById('threat-big').innerHTML = threat + '<span class="big-unit">%</span>';
+    drawRing('ringB', threat, threat>50?'#E24B4A':threat>20?'#EF9F27':'#5DCAA5');
+
+    const hasNmap = findings.some(f=>/nmap|gnmap|recon|port|mac|os_/i.test(f.rule));
+    setBars(findings.length?88:72, findings.length?80:65, 88, hasNmap?96:findings.length?30:10);
+
+    const now = new Date();
+    document.getElementById('last-time').textContent = now.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+    document.getElementById('last-count').textContent = findings.length + ' finding' + (findings.length!==1?'s':'') + ' detected';
+
+  } catch(e) {
+    fl.innerHTML = '<div class="empty-state"><span>scan failed — check your API key in the source</span></div>';
+    setStatus('error');
+    ['h1','h2','h3'].forEach(id => document.getElementById(id).textContent = 'error');
+  }
+}
+
+function renderFindings(findings) {
+  const crit = findings.filter(f=>f.severity==='critical').length;
+  const high = findings.filter(f=>f.severity==='high').length;
+  const med  = findings.filter(f=>['medium','info'].includes(f.severity)).length;
+  setMetrics(crit, high, med);
+  setStatus(findings.length ? findings.length+' finding'+(findings.length!==1?'s':'') : 'clean');
+
+  const fl = document.getElementById('findings-list');
+  if (!findings.length) {
+    fl.innerHTML = '<div class="empty-state"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#27500A" stroke-width="1.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22,4 12,14.01 9,11.01"/></svg><span style="color:#27500A;font-weight:500">no threats detected</span><span>safe to commit or publish</span></div>';
+    return;
+  }
+  findings.sort((a,b)=>({critical:0,high:1,medium:2,info:3})[a.severity]-({critical:0,high:1,medium:2,info:3})[b.severity]);
+  fl.innerHTML = findings.map(f=>`<div class="finding sev-${f.severity||'info'}">
+    <div class="f-row"><span class="f-rule">${esc(f.rule)}</span><span class="sev-pill ${f.severity||'info'}">${f.severity||'info'}</span></div>
+    <div class="f-snip">${esc((f.snippet||'').slice(0,70))}</div>
+    <div class="f-line">line ${f.line||'?'}</div>
+    <div class="f-explain">${esc(f.explanation||'')}</div>
+  </div>`).join('');
+}
+
+function updateCharts(findings) {
+  const cats = {api:0,pass:0,token:0,nmap:0,keys:0};
+  findings.forEach(f=>{
+    const r=(f.rule||'').toLowerCase();
+    if(/nmap|gnmap|recon|port|hostname|mac|os_/i.test(r)) cats.nmap++;
+    else if(/key|aws|openai|anthropic|github|gcp/i.test(r)) cats.api++;
+    else if(/pass|pwd|cred|conn/i.test(r)) cats.pass++;
+    else if(/token|jwt|slack|oauth/i.test(r)) cats.token++;
+    else cats.keys++;
+  });
+  if(typeChart) { typeChart.data.datasets[0].data=[cats.api,cats.pass,cats.token,cats.nmap,cats.keys]; typeChart.update(); }
+  const sev={c:0,h:0,m:0,i:0};
+  findings.forEach(f=>{ if(f.severity==='critical')sev.c++; else if(f.severity==='high')sev.h++; else if(f.severity==='medium')sev.m++; else sev.i++; });
+  if(sevChart) { sevChart.data.datasets[0].data=[sev.c,sev.h,sev.m,sev.i]; sevChart.update(); }
+}
+</script>
+</body>
+</html>

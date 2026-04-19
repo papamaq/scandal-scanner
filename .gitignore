@@ -1,0 +1,16 @@
+# secrets — never commit these
+.env
+.env.*
+.env.local
+.env.production
+
+# dependencies
+node_modules/
+
+# security agent outputs
+.quarantine/
+.security-audit.log
+
+# OS files
+.DS_Store
+Thumbs.db

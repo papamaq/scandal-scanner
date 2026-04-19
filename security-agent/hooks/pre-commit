@@ -1,0 +1,5 @@
+#!/bin/sh
+# .git/hooks/pre-commit
+# Runs Agent 2 (secret-scan.js) before every commit.
+# Install: cp security-agent/hooks/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+node security-agent/secret-scan.js --staged
