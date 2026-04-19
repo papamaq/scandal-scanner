@@ -1,4 +1,4 @@
-# Scandal Scanner v2
+# Scandal Scanner v1.2
 
 AI-powered secret, nmap, and dangerous-file detector.  
 Three agents guard every stage of your workflow.
@@ -25,7 +25,7 @@ Three agents guard every stage of your workflow.
 - `.env` secrets (password=, api_key=, …)
 - High-entropy strings (Shannon entropy > 4.5)
 
-**Nmap / recon output** ← new in v2
+**Nmap / recon output** ← new in v1.2
 - `.nmap` files (normal output)
 - `.gnmap` files (greppable output)
 - Nmap XML (`nmaprun` tags)
