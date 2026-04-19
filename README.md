@@ -1,5 +1,7 @@
 # Scandal Scanner v1.2
 
+Live Demo :  https://scandal-scanner.onrender.com/
+
 AI-powered secret, nmap, and dangerous-file detector.  
 Three agents guard every stage of your workflow.
 
